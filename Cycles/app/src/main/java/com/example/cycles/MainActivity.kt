@@ -45,3 +45,34 @@ fun GreetingPreview() {
         Greeting("Android")
     }
 }
+
+// Структура для хранения результатов расчёта
+data class CalculationResult(
+    val sum: Double,
+    val lastTerm: Double,
+    val iterations: Int
+)
+
+// Функция расчёта суммы ряда (Вариант 1)
+fun calculateSeries(epsilon: Double): CalculationResult {
+    var sum = 0.0
+    var n = 1
+    var term = 1.0 // Первое слагаемое: 1 / (1 * 1) = 1.0
+    var lastAddedTerm = 0.0
+    var count = 0
+
+    // Выполняем цикл, пока очередная добавка по модулю не меньше заданного малого числа
+    while (kotlin.math.abs(term) >= epsilon) {
+        sum += term
+        lastAddedTerm = term
+        count++
+        n++
+        term = 1.0 / (n * n) // Вычисляем следующее слагаемое 1 / n^2
+    }
+
+    return CalculationResult(
+        sum = sum,
+        lastTerm = lastAddedTerm,
+        iterations = count
+    )
+}
