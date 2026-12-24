@@ -4,18 +4,29 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import com.example.gesturedemo.ui.theme.GestureDemoTheme
 
 class MainActivity : ComponentActivity() {
@@ -24,15 +35,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             GestureDemoTheme {
-                val snackbarHostState = remember { SnackbarHostState() }
-                Scaffold(
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                    modifier = Modifier.fillMaxSize()
-                ) { innerPadding ->
-                    GestureDemoulatorScreen(
-                        snackbarHostState = snackbarHostState,
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    MainScreen(modifier = Modifier.padding(innerPadding))
                 }
             }
         }
@@ -40,136 +44,66 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun GestureDemoulatorScreen(snackbarHostState: SnackbarHostState, modifier: Modifier = Modifier) {
-    // Стейты для хранения текста, введенного пользователем
-    var totalAmountInput by remember { mutableStateOf("") }
-    var dishesCountInput by remember { mutableStateOf("") }
+fun MainScreen(modifier: Modifier = Modifier) {
+    TapPressDemo(modifier)
+}
 
-    // Стейт для хранения позиции слайдера
-    var tipPercent by remember { mutableFloatStateOf(0f) }
+@Composable
+fun ClickDemo(modifier: Modifier = Modifier) {
+    var colorState by remember { mutableStateOf(true) }
+    var bgColor by remember { mutableStateOf(Color.Blue) }
 
-    // Контейнер, в котором элементы будут выстраиваться друг под другом
+    val clickHandler = {
+        colorState = !colorState
+        bgColor = if (colorState) {
+            Color.Blue
+        } else {
+            Color.DarkGray
+        }
+    }
+
+    Box(
+        modifier
+            .clickable { clickHandler() }
+            .background(bgColor)
+            .size(100.dp)
+    )
+}
+
+@Composable
+fun TapPressDemo(modifier: Modifier = Modifier) {
+    var textState by remember { mutableStateOf("Waiting ....") }
+
+    val tapHandler = { status: String ->
+        textState = status
+    }
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.Start
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.fillMaxSize()
     ) {
-        Text("Калькулятор чаевых", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-
-        // Преобразуем ввод в числа
-        val totalAmount = totalAmountInput.toDoubleOrNull() ?: 0.0
-        val dishesCount = dishesCountInput.toIntOrNull() ?: 0
-        val tipsAmount = calculateTips(totalAmount, tipPercent.toInt())
-
-        val coroutineScope = rememberCoroutineScope()
-
-        OutlinedTextField(
-            value = totalAmountInput,
-            onValueChange = { totalAmountInput = it },
-            label = { Text("Сумма заказа:") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = dishesCountInput,
-            onValueChange = { dishesCountInput = it },
-            label = { Text("Количество блюд:") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Text("Чаевые: ${tipPercent.toInt()}%", fontWeight = FontWeight.Medium)
-        Slider(
-            value = tipPercent,
-            onValueChange = { tipPercent = it },
-            valueRange = 0f..25f,
-            steps = 4,
-            onValueChangeFinished = {
-                coroutineScope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar("Сумма чаевых: ${String.format("%.2f", tipsAmount)} руб.")
-                }
-            }
-        )
-
-        // Вычисляем текущий процент скидки на основе введенного количества блюд
-        val discountPercent = getDiscountPercent(dishesCount)
-
-        Text("Скидка:", fontWeight = FontWeight.Medium)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceAround
-        ) {
-            val discountOptions = listOf(3, 5, 7, 10)
-
-            discountOptions.forEach { percent ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    RadioButton(
-                        selected = (discountPercent == percent),
-                        onClick = null
+        Box(
+            Modifier
+                .padding(10.dp)
+                .background(Color.Blue)
+                .size(100.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = { tapHandler("onPress Detected") },
+                        onDoubleTap = { tapHandler("onDoubleTap Detected") },
+                        onLongPress = { tapHandler("onLongPress Detected") },
+                        onTap = { tapHandler("onTap Detected") }
                     )
-                    Text("$percent%")
                 }
-            }
-        }
-
-        // --- ДОБАВЛЕННЫЕ 3 БЛОКА ТЕКСТА ВНИЗУ ---
-        val discountAmount = calculateDiscountAmount(totalAmount, discountPercent)
-        val finalTotal = totalAmount + tipsAmount - discountAmount
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Итоговая сумма
-        Text(
-            text = "Итоговая сумма: ${String.format("%.2f", finalTotal)} руб.",
-            fontSize = 20.sp,
         )
-
-        // Размер скидки
-        Text(
-            text = "Размер скидки: ${String.format("%.2f", discountAmount)} руб.",
-            fontSize = 20.sp,
-        )
-
-        // Размер чаевых
-        Text(
-            text = "Размер чаевых: ${String.format("%.2f", tipsAmount)} руб.",
-            fontSize = 20.sp,
-        )
+        Spacer(Modifier.height(10.dp))
+        Text(textState)
     }
 }
 
-// Вычисляет чистую сумму чаевых в рублях на основе введенной суммы и процента
-fun calculateTips(total: Double, percent: Int): Double {
-    return total * percent / 100.0
-}
-
-// Определяет процент скидки в зависимости от количества заказанных блюд
-fun getDiscountPercent(dishesCount: Int): Int {
-    return when {
-        dishesCount in 1..2 -> 3
-        dishesCount in 3..5 -> 5
-        dishesCount in 6..10 -> 7
-        dishesCount > 10 -> 10
-        else -> 0
-    }
-}
-
-// Вычисляет сумму скидки в рублях
-fun calculateDiscountAmount(total: Double, percent: Int): Double {
-    return total * percent / 100.0
-}
-
-@Preview(showBackground = true, showSystemUi = true)
+@Preview(showBackground = true)
 @Composable
-fun GestureDemoulatorPreview() {
+fun MainScreenPreview() {
     GestureDemoTheme {
-        val snackbarHostState = remember { SnackbarHostState() }
-        Scaffold { innerPadding ->
-            GestureDemoulatorScreen(snackbarHostState, Modifier.padding(innerPadding))
-        }
+        MainScreen()
     }
 }
