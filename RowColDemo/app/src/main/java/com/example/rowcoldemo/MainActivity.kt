@@ -31,8 +31,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             RowColDemoTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
+                    MainScreen(
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
@@ -59,7 +58,7 @@ fun GreetingPreview() {
 
 @Composable
 fun TextCell(text: String, modifier: Modifier = Modifier) {
-    // Комбинируем переданный модификатор со свойствами ячейки
+    // Combine the passed modifier with the cell properties
     val cellModifier = modifier
         .padding(4.dp)
         .size(100.dp, 100.dp)
@@ -79,7 +78,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
     Row(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxSize() // Занимаем весь экран, чтобы увидеть эффект распределения
+        modifier = modifier.fillMaxSize() // Fill the entire screen to see the distribution effect
     ) {
         TextCell("1")
         TextCell("2")
