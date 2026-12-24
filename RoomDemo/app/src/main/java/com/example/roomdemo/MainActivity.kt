@@ -1,21 +1,45 @@
 package com.example.roomdemo
 
+import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Alignment.Companion.CenterHorizontally
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.roomdemo.ui.theme.RoomDemoTheme
 
 class MainActivity : ComponentActivity() {
@@ -24,15 +48,21 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             RoomDemoTheme {
-                val snackbarHostState = remember { SnackbarHostState() }
-                Scaffold(
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                    modifier = Modifier.fillMaxSize()
-                ) { innerPadding ->
-                    RoomDemoulatorScreen(
-                        snackbarHostState = snackbarHostState,
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    val owner = LocalViewModelStoreOwner.current
+                    owner?.let {
+                        val viewModel: MainViewModel = viewModel(
+                            it,
+                            "MainViewModel",
+                            MainViewModelFactory(
+                                LocalContext.current.applicationContext as Application
+                            )
+                        )
+                        ScreenSetup(
+                            modifier = Modifier.padding(innerPadding),
+                            viewModel = viewModel
+                        )
+                    }
                 }
             }
         }
@@ -40,136 +70,193 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun RoomDemoulatorScreen(snackbarHostState: SnackbarHostState, modifier: Modifier = Modifier) {
-    // Стейты для хранения текста, введенного пользователем
-    var totalAmountInput by remember { mutableStateOf("") }
-    var dishesCountInput by remember { mutableStateOf("") }
+fun ScreenSetup(modifier: Modifier = Modifier, viewModel: MainViewModel) {
+    val allProducts by viewModel.allProducts.observeAsState(listOf())
+    val searchResults by viewModel.searchResults.observeAsState(listOf())
 
-    // Стейт для хранения позиции слайдера
-    var tipPercent by remember { mutableFloatStateOf(0f) }
+    MainScreen(
+        modifier = modifier,
+        allProducts = allProducts,
+        searchResults = searchResults,
+        viewModel = viewModel
+    )
+}
 
-    // Контейнер, в котором элементы будут выстраиваться друг под другом
+@Composable
+fun MainScreen(
+    modifier: Modifier = Modifier,
+    allProducts: List<Product>,
+    searchResults: List<Product>,
+    viewModel: MainViewModel
+) {
+    var productName by remember { mutableStateOf("") }
+    var productQuantity by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+
+    val onProductTextChange = { text: String ->
+        productName = text
+    }
+
+    val onQuantityTextChange = { text: String ->
+        productQuantity = text
+    }
+
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.Start
+        horizontalAlignment = CenterHorizontally,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Text("Калькулятор чаевых", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-
-        // Преобразуем ввод в числа
-        val totalAmount = totalAmountInput.toDoubleOrNull() ?: 0.0
-        val dishesCount = dishesCountInput.toIntOrNull() ?: 0
-        val tipsAmount = calculateTips(totalAmount, tipPercent.toInt())
-
-        val coroutineScope = rememberCoroutineScope()
-
-        OutlinedTextField(
-            value = totalAmountInput,
-            onValueChange = { totalAmountInput = it },
-            label = { Text("Сумма заказа:") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth()
+        CustomTextField(
+            title = "Product Name",
+            textState = productName,
+            onTextChange = onProductTextChange,
+            keyboardType = KeyboardType.Text
         )
 
-        OutlinedTextField(
-            value = dishesCountInput,
-            onValueChange = { dishesCountInput = it },
-            label = { Text("Количество блюд:") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth()
+        CustomTextField(
+            title = "Quantity",
+            textState = productQuantity,
+            onTextChange = onQuantityTextChange,
+            keyboardType = KeyboardType.Number
         )
 
-        Text("Чаевые: ${tipPercent.toInt()}%", fontWeight = FontWeight.Medium)
-        Slider(
-            value = tipPercent,
-            onValueChange = { tipPercent = it },
-            valueRange = 0f..25f,
-            steps = 4,
-            onValueChangeFinished = {
-                coroutineScope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar("Сумма чаевых: ${String.format("%.2f", tipsAmount)} руб.")
-                }
-            }
-        )
-
-        // Вычисляем текущий процент скидки на основе введенного количества блюд
-        val discountPercent = getDiscountPercent(dishesCount)
-
-        Text("Скидка:", fontWeight = FontWeight.Medium)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceAround
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp)
         ) {
-            val discountOptions = listOf(3, 5, 7, 10)
-
-            discountOptions.forEach { percent ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    RadioButton(
-                        selected = (discountPercent == percent),
-                        onClick = null
+            Button(onClick = {
+                if (productQuantity.isNotEmpty()) {
+                    viewModel.insertProduct(
+                        Product(
+                            productName,
+                            productQuantity.toInt()
+                        )
                     )
-                    Text("$percent%")
+                    searching = false
                 }
+            }) {
+                Text("Add")
+            }
+
+            Button(onClick = {
+                searching = true
+                viewModel.findProduct(productName)
+            }) {
+                Text("Search")
+            }
+
+            Button(onClick = {
+                searching = false
+                viewModel.deleteProduct(productName)
+            }) {
+                Text("Delete")
+            }
+
+            Button(onClick = {
+                searching = false
+                productName = ""
+                productQuantity = ""
+            }) {
+                Text("Clear")
             }
         }
 
-        // --- ДОБАВЛЕННЫЕ 3 БЛОКА ТЕКСТА ВНИЗУ ---
-        val discountAmount = calculateDiscountAmount(totalAmount, discountPercent)
-        val finalTotal = totalAmount + tipsAmount - discountAmount
+        LazyColumn(
+            Modifier
+                .fillMaxWidth()
+                .padding(10.dp)
+        ) {
+            val list = if (searching) searchResults else allProducts
 
-        Spacer(modifier = Modifier.height(8.dp))
+            item {
+                TitleRow(head1 = "ID", head2 = "Product", head3 = "Quantity")
+            }
 
-        // Итоговая сумма
-        Text(
-            text = "Итоговая сумма: ${String.format("%.2f", finalTotal)} руб.",
-            fontSize = 20.sp,
-        )
-
-        // Размер скидки
-        Text(
-            text = "Размер скидки: ${String.format("%.2f", discountAmount)} руб.",
-            fontSize = 20.sp,
-        )
-
-        // Размер чаевых
-        Text(
-            text = "Размер чаевых: ${String.format("%.2f", tipsAmount)} руб.",
-            fontSize = 20.sp,
-        )
-    }
-}
-
-// Вычисляет чистую сумму чаевых в рублях на основе введенной суммы и процента
-fun calculateTips(total: Double, percent: Int): Double {
-    return total * percent / 100.0
-}
-
-// Определяет процент скидки в зависимости от количества заказанных блюд
-fun getDiscountPercent(dishesCount: Int): Int {
-    return when {
-        dishesCount in 1..2 -> 3
-        dishesCount in 3..5 -> 5
-        dishesCount in 6..10 -> 7
-        dishesCount > 10 -> 10
-        else -> 0
-    }
-}
-
-// Вычисляет сумму скидки в рублях
-fun calculateDiscountAmount(total: Double, percent: Int): Double {
-    return total * percent / 100.0
-}
-
-@Preview(showBackground = true, showSystemUi = true)
-@Composable
-fun RoomDemoulatorPreview() {
-    RoomDemoTheme {
-        val snackbarHostState = remember { SnackbarHostState() }
-        Scaffold { innerPadding ->
-            RoomDemoulatorScreen(snackbarHostState, Modifier.padding(innerPadding))
+            items(list) { product ->
+                ProductRow(
+                    id = product.id,
+                    name = product.productName,
+                    quantity = product.quantity
+                )
+            }
         }
+    }
+}
+
+@Composable
+fun TitleRow(head1: String, head2: String, head3: String) {
+    Row(
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.primary)
+            .fillMaxWidth()
+            .padding(5.dp)
+    ) {
+        Text(
+            head1,
+            color = Color.White,
+            modifier = Modifier.weight(0.1f)
+        )
+        Text(
+            head2,
+            color = Color.White,
+            modifier = Modifier.weight(0.2f)
+        )
+        Text(
+            head3,
+            color = Color.White,
+            modifier = Modifier.weight(0.2f)
+        )
+    }
+}
+
+@Composable
+fun ProductRow(id: Int, name: String, quantity: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(5.dp)
+    ) {
+        Text(
+            id.toString(),
+            modifier = Modifier.weight(0.1f)
+        )
+        Text(
+            name,
+            modifier = Modifier.weight(0.2f)
+        )
+        Text(
+            quantity.toString(),
+            modifier = Modifier.weight(0.2f)
+        )
+    }
+}
+
+@Composable
+fun CustomTextField(
+    title: String,
+    textState: String,
+    onTextChange: (String) -> Unit,
+    keyboardType: KeyboardType
+) {
+    OutlinedTextField(
+        value = textState,
+        onValueChange = { onTextChange(it) },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboardType
+        ),
+        singleLine = true,
+        label = { Text(title) },
+        modifier = Modifier.padding(10.dp),
+        textStyle = TextStyle(
+            fontWeight = FontWeight.Bold,
+            fontSize = 30.sp
+        )
+    )
+}
+
+class MainViewModelFactory(val application: Application) : ViewModelProvider.Factory {
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        return MainViewModel(application) as T
     }
 }
